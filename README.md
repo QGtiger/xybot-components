@@ -218,6 +218,74 @@ xybot-components/
 
 3. CLI 就能自动发现并安装新组件了
 
+## Storybook Stories 文件
+
+每个组件都有对应的 `.stories.tsx` 文件，用于在 Storybook 中展示组件的各种状态和用法。
+
+### 作用
+
+1. **组件文档** - 自动生成组件的交互式文档
+2. **开发调试** - 独立开发和测试组件的各种状态
+3. **视觉测试** - 展示组件的所有变体，便于 UI 审查
+4. **使用示例** - 为用户提供组件的使用参考
+
+### Stories 文件结构
+
+```typescript
+// button.stories.tsx
+import type { Meta, StoryObj } from '@storybook/react'
+import { Button } from './button'
+
+// Meta 配置：定义组件的基本信息和控件
+const meta: Meta<typeof Button> = {
+  title: 'Components/Button',    // Storybook 侧边栏的路径
+  component: Button,             // 关联的组件
+  tags: ['autodocs'],            // 自动生成文档
+  argTypes: {                    // 定义控件类型
+    variant: {
+      control: 'select',
+      options: ['default', 'destructive', 'outline'],
+    },
+  },
+}
+export default meta
+
+// 定义类型
+type Story = StoryObj<typeof Button>
+
+// 每个 export 就是一个 Story（示例）
+export const Default: Story = {
+  args: {
+    children: 'Button',
+  },
+}
+
+export const Destructive: Story = {
+  args: {
+    variant: 'destructive',
+    children: 'Delete',
+  },
+}
+
+// 自定义渲染：展示多个变体
+export const AllVariants: Story = {
+  render: () => (
+    <div className="flex gap-4">
+      <Button variant="default">Default</Button>
+      <Button variant="outline">Outline</Button>
+    </div>
+  ),
+}
+```
+
+### 运行 Storybook
+
+```bash
+pnpm storybook
+```
+
+访问 http://localhost:6006 查看组件文档。
+
 ## License
 
 MIT
