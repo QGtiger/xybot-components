@@ -147,6 +147,77 @@ xybot-components/
 └── README.md
 ```
 
+## 组件注册表 (registry.json)
+
+`registry.json` 是组件库的核心配置文件，CLI 工具通过它来管理组件的安装和更新。
+
+### 作用
+
+1. **组件发现** - 定义所有可用的组件及其描述
+2. **文件映射** - 指定每个组件需要下载的源文件
+3. **依赖管理** - 声明组件所需的 npm 包依赖
+4. **内部依赖** - 管理组件之间的依赖关系（如 Button 依赖 cn 工具函数）
+
+### 工作流程
+
+```
+┌─────────────────┐     fetch      ┌──────────────────┐
+│   CLI 工具       │ ────────────> │  GitHub 仓库      │
+│  (add button)   │               │  registry.json   │
+└────────┬────────┘               └────────┬─────────┘
+         │                                 │
+         │  解析组件信息                     │
+         │  - files: 需要下载的文件          │
+         │  - dependencies: npm 依赖        │
+         │  - registryDependencies: 内部依赖 │
+         ▼                                 │
+┌─────────────────┐     download   ┌──────────────────┐
+│   用户项目       │ <──────────── │  组件源码文件      │
+│  src/components │               │  button.tsx      │
+└─────────────────┘               └──────────────────┘
+```
+
+### 结构说明
+
+```json
+{
+  "version": "0.1.0",                    // 注册表版本
+  "baseUrl": "https://raw.github...",   // 文件下载基础 URL
+  
+  "utils": [...],      // 工具函数（如 cn）
+  "styles": [...],     // 样式文件（如 globals.css）
+  "tokens": [...],     // 设计令牌
+  
+  "components": [      // 组件列表
+    {
+      "name": "button",                          // 组件名称
+      "description": "A button component...",   // 组件描述
+      "files": ["components/button/button.tsx"], // 源文件路径
+      "dependencies": ["class-variance-authority"], // npm 依赖
+      "registryDependencies": ["cn"]             // 依赖的其他注册项
+    }
+  ]
+}
+```
+
+### 添加新组件
+
+1. 在 `packages/templates/components/` 下创建组件文件
+2. 在 `registry.json` 的 `components` 数组中添加配置：
+
+```json
+{
+  "name": "card",
+  "description": "A card container component",
+  "files": ["components/card/card.tsx", "components/card/index.ts"],
+  "dependencies": [],
+  "devDependencies": [],
+  "registryDependencies": ["cn"]
+}
+```
+
+3. CLI 就能自动发现并安装新组件了
+
 ## License
 
 MIT

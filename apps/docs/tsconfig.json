@@ -4,7 +4,8 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["../../packages/templates/*"]
-    }
+    },
+    "types": ["vite/client"]
   },
   "include": [
     "src/**/*",
