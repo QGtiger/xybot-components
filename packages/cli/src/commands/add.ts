@@ -3,7 +3,6 @@ import prompts from 'prompts'
 import fs from 'fs-extra'
 import path from 'path'
 import ora from 'ora'
-import { execa } from 'execa'
 import {
   logger,
   getConfig,
@@ -11,7 +10,13 @@ import {
   getComponent,
   getUtil,
   fetchFile,
+  getProjectRoot,
+  resolveAlias,
+  installDependencies,
+  trackInstalledComponents,
 } from '../utils'
+import type { RegistryItem } from '../utils/get-registry'
+import type { Config } from '../utils/get-config'
 
 export const addCommand = new Command()
   .name('add')
@@ -19,29 +24,13 @@ export const addCommand = new Command()
   .argument('[components...]', 'Components to add')
   .option('-y, --yes', 'Skip confirmation prompt', false)
   .option('-o, --overwrite', 'Overwrite existing files', false)
-  .option('-c, --cwd <cwd>', 'Working directory', process.cwd())
   .option('-a, --all', 'Add all available components', false)
   .action(async (components: string[], options) => {
-    const cwd = path.resolve(options.cwd)
-
     // Check for config
-    const config = await getConfig(cwd)
-    if (!config) {
-      logger.error('No configuration found. Run `xybot-ui init` first.')
-      process.exit(1)
-    }
+    const config = await getConfig()
 
     // Get registry
-    const spinner = ora('Fetching component registry...').start()
-    let registry
-    try {
-      registry = await getRegistry()
-      spinner.succeed('Registry fetched.')
-    } catch (error) {
-      spinner.fail('Failed to fetch registry.')
-      logger.error(error)
-      process.exit(1)
-    }
+    const registry = await getRegistry()
 
     // Determine components to add
     let componentsToAdd = components
@@ -83,40 +72,17 @@ export const addCommand = new Command()
       process.exit(1)
     }
 
-    // Collect all dependencies
-    const allDependencies = new Set<string>()
-    const allFiles: { remotePath: string; localPath: string; type: 'component' | 'util' }[] = []
-    const processedUtils = new Set<string>()
+    // Collect all files and dependencies
+    const collector = createDependencyCollector(config)
 
     for (const componentName of componentsToAdd) {
       const component = await getComponent(componentName)
-      if (!component) continue
-
-      // Add npm dependencies
-      component.dependencies.forEach((dep) => allDependencies.add(dep))
-
-      // Add component files
-      for (const file of component.files) {
-        const localPath = resolveComponentPath(config.aliases.components, componentName, file)
-        allFiles.push({ remotePath: file, localPath, type: 'component' })
-      }
-
-      // Process registry dependencies (utils)
-      for (const utilName of component.registryDependencies) {
-        if (processedUtils.has(utilName)) continue
-        processedUtils.add(utilName)
-
-        const util = await getUtil(utilName)
-        if (!util) continue
-
-        util.dependencies.forEach((dep) => allDependencies.add(dep))
-
-        for (const file of util.files) {
-          const localPath = resolveUtilPath(config.aliases.utils, file)
-          allFiles.push({ remotePath: file, localPath, type: 'util' })
-        }
+      if (component) {
+        await collector.processItem(component, 'component')
       }
     }
+
+    const { allDependencies, allFiles } = collector.getResult()
 
     // Confirm installation
     if (!options.yes) {
@@ -141,12 +107,13 @@ export const addCommand = new Command()
       }
     }
 
+    const spinner = ora('Adding components...').start()
+
     // Install dependencies
     if (allDependencies.size > 0) {
       spinner.start('Installing dependencies...')
       try {
-        const packageManager = await detectPackageManager(cwd)
-        await installDependencies(cwd, packageManager, Array.from(allDependencies))
+        await installDependencies(Array.from(allDependencies))
         spinner.succeed('Dependencies installed.')
       } catch (error) {
         spinner.fail('Failed to install dependencies.')
@@ -158,11 +125,9 @@ export const addCommand = new Command()
     // Download and write files
     spinner.start('Adding components...')
     try {
-      for (const { remotePath, localPath, type } of allFiles) {
-        const fullPath = path.resolve(cwd, localPath)
-
+      for (const { remotePath, localPath } of allFiles) {
         // Check if file exists
-        if (fs.existsSync(fullPath) && !options.overwrite) {
+        if (fs.existsSync(localPath) && !options.overwrite) {
           logger.warn(`File exists, skipping: ${localPath}`)
           continue
         }
@@ -171,18 +136,18 @@ export const addCommand = new Command()
         const content = await fetchFile(remotePath)
 
         // Transform imports
-        const transformedContent = transformImports(content, config.aliases, type)
+        const transformedContent = transformImports(content, config.aliases)
 
         // Ensure directory exists
-        await fs.ensureDir(path.dirname(fullPath))
+        await fs.ensureDir(path.dirname(localPath))
 
         // Write file
-        await fs.writeFile(fullPath, transformedContent, 'utf-8')
+        await fs.writeFile(localPath, transformedContent, 'utf-8')
       }
       spinner.succeed('Components added successfully!')
 
       // Track installed components
-      await trackInstalledComponents(cwd, componentsToAdd)
+      await trackInstalledComponents(componentsToAdd)
 
       logger.break()
       logger.success('Done! You can now use the components in your project.')
@@ -193,111 +158,87 @@ export const addCommand = new Command()
     }
   })
 
-function resolveComponentPath(
-  componentAlias: string,
-  componentName: string,
-  filePath: string
-): string {
-  // Convert @/components to src/components
-  const basePath = componentAlias.replace(/^@\//, 'src/')
-  const fileName = path.basename(filePath)
+/**
+ * 创建依赖收集器
+ */
+function createDependencyCollector(config: Config) {
+  const allDependencies = new Set<string>()
+  const allFiles: { remotePath: string; localPath: string }[] = []
+  const processedComponents = new Set<string>()
+  const processedUtils = new Set<string>()
 
-  // components/button/button.tsx -> src/components/ui/button.tsx
-  if (fileName.includes('.stories.')) {
-    return '' // Skip stories files for production
+  async function processItem(item: RegistryItem, type: 'component' | 'util') {
+    const processedSet = type === 'component' ? processedComponents : processedUtils
+    if (processedSet.has(item.name)) return
+    processedSet.add(item.name)
+
+    // Add npm dependencies
+    item.dependencies.forEach((dep) => allDependencies.add(dep))
+
+    // Add files
+    for (const file of item.files) {
+      if (file.includes('.stories.')) continue
+      const localPath = await transformPath(file, config.aliases)
+      allFiles.push({ remotePath: file, localPath })
+    }
+
+    // Process componentDependencies
+    for (const dep of item.componentDependencies) {
+      const component = await getComponent(dep)
+      if (component) {
+        await processItem(component, 'component')
+      }
+    }
+
+    // Process utilsDependencies
+    for (const dep of item.utilsDependencies) {
+      const util = await getUtil(dep)
+      if (util) {
+        await processItem(util, 'util')
+      }
+    }
   }
 
-  if (fileName === 'index.ts') {
-    return '' // Skip index files, we'll create our own
+  return {
+    processItem,
+    getResult: () => ({ allDependencies, allFiles }),
   }
-
-  return path.join(basePath, 'ui', `${componentName}.tsx`)
 }
 
-function resolveUtilPath(utilAlias: string, filePath: string): string {
-  // Convert @/lib/utils to src/lib/utils
-  const basePath = utilAlias.replace(/^@\//, 'src/')
-  const fileName = path.basename(filePath)
+/**
+ * 转换文件路径
+ */
+async function transformPath(filePath: string, aliases: { components: string; utils: string }) {
+  const workspaceRoot = await getProjectRoot()
+  const componentsBase = path.resolve(workspaceRoot, resolveAlias(aliases.components))
+  const utilsBase = path.resolve(workspaceRoot, resolveAlias(aliases.utils))
 
-  // utils/cn.ts -> src/lib/utils.ts (combine all utils)
-  if (fileName === 'cn.ts') {
-    return `${basePath}.ts`
+  if (filePath.startsWith('components/')) {
+    return filePath.replace('components/', `${componentsBase}/`)
   }
 
-  return path.join(path.dirname(basePath), fileName)
+  if (filePath.startsWith('utils/')) {
+    return filePath.replace('utils/', `${utilsBase}/`)
+  }
+
+  return filePath
 }
 
-function transformImports(
-  content: string,
-  aliases: { components: string; utils: string },
-  type: 'component' | 'util'
-): string {
-  // Transform @/ imports to user's configured aliases
+/**
+ * 转换导入路径
+ */
+function transformImports(content: string, aliases: { components: string; utils: string }): string {
   let transformed = content
-
-  // Replace @/utils imports
-  transformed = transformed.replace(
-    /from ['"]@\/utils['"]/g,
-    `from '${aliases.utils}'`
-  )
 
   transformed = transformed.replace(
     /from ['"]@\/utils\/([^'"]+)['"]/g,
-    `from '${aliases.utils}'`
+    (_, subPath) => `from '${aliases.utils}/${subPath}'`
+  )
+
+  transformed = transformed.replace(
+    /from ['"]@\/components\/([^'"]+)['"]/g,
+    (_, subPath) => `from '${aliases.components}/${subPath}'`
   )
 
   return transformed
 }
-
-async function trackInstalledComponents(cwd: string, components: string[]): Promise<void> {
-  const trackingFile = path.resolve(cwd, '.xybot-components.json')
-
-  let tracking: { installedComponents: Record<string, { version: string; installedAt: string }> } =
-    { installedComponents: {} }
-
-  if (fs.existsSync(trackingFile)) {
-    tracking = await fs.readJson(trackingFile)
-  }
-
-  const now = new Date().toISOString()
-  for (const component of components) {
-    tracking.installedComponents[component] = {
-      version: '0.1.0',
-      installedAt: now,
-    }
-  }
-
-  await fs.writeJson(trackingFile, tracking, { spaces: 2 })
-}
-
-async function detectPackageManager(cwd: string): Promise<'npm' | 'yarn' | 'pnpm' | 'bun'> {
-  if (fs.existsSync(path.join(cwd, 'pnpm-lock.yaml'))) {
-    return 'pnpm'
-  }
-  if (fs.existsSync(path.join(cwd, 'yarn.lock'))) {
-    return 'yarn'
-  }
-  if (fs.existsSync(path.join(cwd, 'bun.lockb'))) {
-    return 'bun'
-  }
-  return 'npm'
-}
-
-async function installDependencies(
-  cwd: string,
-  packageManager: 'npm' | 'yarn' | 'pnpm' | 'bun',
-  dependencies: string[]
-): Promise<void> {
-  const commands = {
-    npm: ['install', '--save'],
-    yarn: ['add'],
-    pnpm: ['add'],
-    bun: ['add'],
-  }
-
-  await execa(packageManager, [...commands[packageManager], ...dependencies], {
-    cwd,
-    stdio: 'inherit',
-  })
-}
-

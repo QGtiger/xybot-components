@@ -1,53 +1,58 @@
+import ora from 'ora'
 import { REGISTRY_URL } from './constants'
+import { logger } from './logger'
 
-interface UtilItem {
+export interface RegistryItem {
   name: string
   description: string
   files: string[]
   dependencies: string[]
+  componentDependencies: string[]
+  utilsDependencies: string[]
 }
 
-interface ComponentItem {
-  name: string
-  description: string
-  files: string[]
-  dependencies: string[]
-  devDependencies: string[]
-  registryDependencies: string[]
-}
-
-interface Registry {
+export interface Registry {
   version: string
   baseUrl: string
-  utils: UtilItem[]
-  styles: { name: string; description: string; files: string[] }[]
-  tokens: { name: string; description: string; files: string[] }[]
-  components: ComponentItem[]
+  components: RegistryItem[]
+  utils: RegistryItem[]
 }
 
 let cachedRegistry: Registry | null = null
 
+/**
+ * 获取组件注册表
+ * 内置 spinner 和错误处理
+ */
 export async function getRegistry(): Promise<Registry> {
   if (cachedRegistry) {
     return cachedRegistry
   }
 
-  const response = await fetch(`${REGISTRY_URL}/registry.json`)
+  const spinner = ora('Fetching component registry...').start()
 
-  if (!response.ok) {
-    throw new Error(`Failed to fetch registry: ${response.statusText}`)
+  try {
+    const response = await fetch(`${REGISTRY_URL}/registry.json`)
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+
+    cachedRegistry = (await response.json()) as Registry
+    spinner.succeed('Registry fetched.')
+    return cachedRegistry
+  } catch (error) {
+    spinner.fail('Failed to fetch registry.')
+    throw error
   }
-
-  cachedRegistry = (await response.json()) as Registry
-  return cachedRegistry
 }
 
-export async function getComponent(name: string): Promise<ComponentItem | undefined> {
+export async function getComponent(name: string): Promise<RegistryItem | undefined> {
   const registry = await getRegistry()
   return registry.components.find((c) => c.name === name)
 }
 
-export async function getUtil(name: string): Promise<UtilItem | undefined> {
+export async function getUtil(name: string): Promise<RegistryItem | undefined> {
   const registry = await getRegistry()
   return registry.utils.find((u) => u.name === name)
 }
@@ -62,4 +67,3 @@ export async function fetchFile(filePath: string): Promise<string> {
 
   return response.text()
 }
-

@@ -2,16 +2,9 @@ import fs from 'fs-extra'
 import path from 'path'
 import { z } from 'zod'
 import { CONFIG_FILE_NAME } from './constants'
+import { getProjectRoot } from './project'
 
 const configSchema = z.object({
-  $schema: z.string().optional(),
-  style: z.string().default('default'),
-  tailwind: z.object({
-    config: z.string(),
-    css: z.string(),
-    baseColor: z.string().optional(),
-    cssVariables: z.boolean().default(true),
-  }),
   aliases: z.object({
     components: z.string(),
     utils: z.string(),
@@ -20,11 +13,12 @@ const configSchema = z.object({
 
 export type Config = z.infer<typeof configSchema>
 
-export async function getConfig(cwd: string): Promise<Config | null> {
-  const configPath = path.resolve(cwd, CONFIG_FILE_NAME)
+export async function getConfig(): Promise<Config> {
+  const projectRoot = await getProjectRoot()
+  const configPath = path.resolve(projectRoot, CONFIG_FILE_NAME)
 
   if (!fs.existsSync(configPath)) {
-    return null
+    throw new Error(`Configuration file ${CONFIG_FILE_NAME} not found. No configuration found. Run 'xybot-ui init' first.`)
   }
 
   try {
@@ -35,8 +29,8 @@ export async function getConfig(cwd: string): Promise<Config | null> {
   }
 }
 
-export async function writeConfig(cwd: string, config: Config): Promise<void> {
-  const configPath = path.resolve(cwd, CONFIG_FILE_NAME)
+export async function writeConfig(config: Config): Promise<void> {
+  const projectRoot = await getProjectRoot()
+  const configPath = path.resolve(projectRoot, CONFIG_FILE_NAME)
   await fs.writeJson(configPath, config, { spaces: 2 })
 }
-

@@ -102,20 +102,15 @@ pnpm build:cli
 
 ```json
 {
-  "$schema": "https://xybot-components.vercel.app/schema.json",
-  "style": "default",
-  "tailwind": {
-    "config": "tailwind.config.ts",
-    "css": "src/styles/globals.css",
-    "baseColor": "slate",
-    "cssVariables": true
-  },
   "aliases": {
     "components": "@/components",
     "utils": "@/lib/utils"
   }
 }
 ```
+
+- `aliases.components` - 组件存放路径别名，`@/components` 会解析为 `src/components/`
+- `aliases.utils` - 工具函数路径别名，`@/lib/utils` 会解析为 `src/lib/utils.ts`
 
 ## 项目结构
 

@@ -1,7 +1,6 @@
 import { Command } from 'commander'
 import { initCommand } from './commands/init'
 import { addCommand } from './commands/add'
-import { updateCommand } from './commands/update'
 
 const program = new Command()
 
@@ -12,7 +11,6 @@ program
 
 program.addCommand(initCommand)
 program.addCommand(addCommand)
-program.addCommand(updateCommand)
 
 program.parse()
 
