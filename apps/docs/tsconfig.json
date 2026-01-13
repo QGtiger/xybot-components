@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["../../packages/templates/*"]
+    }
+  },
+  "include": [
+    "src/**/*",
+    ".storybook/**/*",
+    "../../packages/templates/**/*"
+  ],
+  "exclude": ["node_modules", "dist", "storybook-static"]
+}
+

@@ -1,0 +1,35 @@
+{
+  "name": "xybot-components",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A shadcn/ui style React component library with copy-paste pattern",
+  "author": "xybot",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @xybot/docs dev",
+    "build": "pnpm -r build",
+    "build:cli": "pnpm --filter @xybot/components build",
+    "lint": "eslint . --ext .ts,.tsx",
+    "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
+    "storybook": "pnpm --filter @xybot/docs storybook",
+    "build-storybook": "pnpm --filter @xybot/docs build-storybook"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "@types/react": "^18.2.45",
+    "@types/react-dom": "^18.2.18",
+    "@typescript-eslint/eslint-plugin": "^6.14.0",
+    "@typescript-eslint/parser": "^6.14.0",
+    "eslint": "^8.56.0",
+    "eslint-config-prettier": "^9.1.0",
+    "prettier": "^3.1.1",
+    "typescript": "^5.3.3"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "pnpm": ">=8.0.0"
+  },
+  "packageManager": "pnpm@9.15.9"
+}
+

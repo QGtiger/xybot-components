@@ -1,0 +1,51 @@
+{
+  "$schema": "./registry.schema.json",
+  "version": "0.1.0",
+  "baseUrl": "https://raw.githubusercontent.com/xybot/xybot-components/main/packages/templates",
+  "utils": [
+    {
+      "name": "cn",
+      "description": "Utility function to merge Tailwind CSS classes",
+      "files": ["utils/cn.ts"],
+      "dependencies": ["clsx", "tailwind-merge"]
+    }
+  ],
+  "styles": [
+    {
+      "name": "globals",
+      "description": "Global CSS with Tailwind directives and CSS variables",
+      "files": ["styles/globals.css"]
+    }
+  ],
+  "tokens": [
+    {
+      "name": "tailwind-preset",
+      "description": "Tailwind CSS preset for xybot components",
+      "files": ["tokens/tailwind.preset.ts"]
+    },
+    {
+      "name": "colors",
+      "description": "Color tokens for theming",
+      "files": ["tokens/colors.ts"]
+    }
+  ],
+  "components": [
+    {
+      "name": "button",
+      "description": "A button component with multiple variants and sizes",
+      "files": ["components/button/button.tsx", "components/button/index.ts"],
+      "dependencies": ["class-variance-authority"],
+      "devDependencies": [],
+      "registryDependencies": ["cn"]
+    },
+    {
+      "name": "input",
+      "description": "An input component with error and helper text support",
+      "files": ["components/input/input.tsx", "components/input/index.ts"],
+      "dependencies": [],
+      "devDependencies": [],
+      "registryDependencies": ["cn"]
+    }
+  ]
+}
+
