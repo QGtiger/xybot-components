@@ -20,19 +20,19 @@ import type { Config } from '../utils/get-config'
 
 export const addCommand = new Command()
   .name('add')
-  .description('Add a component to your project')
-  .argument('[components...]', 'Components to add')
-  .option('-y, --yes', 'Skip confirmation prompt', false)
-  .option('-o, --overwrite', 'Overwrite existing files', false)
-  .option('-a, --all', 'Add all available components', false)
+  .description('添加组件到你的项目')
+  .argument('[components...]', '要添加的组件')
+  .option('-y, --yes', '跳过确认提示', false)
+  .option('-o, --overwrite', '覆盖已存在的文件', false)
+  .option('-a, --all', '添加所有可用组件', false)
   .action(async (components: string[], options) => {
-    // Check for config
+    // 检查配置
     const config = await getConfig()
 
-    // Get registry
+    // 获取注册表
     const registry = await getRegistry()
 
-    // Determine components to add
+    // 确定要添加的组件
     let componentsToAdd = components
 
     if (options.all) {
@@ -40,11 +40,11 @@ export const addCommand = new Command()
     }
 
     if (componentsToAdd.length === 0) {
-      // Interactive selection
+      // 交互式选择
       const { selectedComponents } = await prompts({
         type: 'multiselect',
         name: 'selectedComponents',
-        message: 'Which components would you like to add?',
+        message: '请选择要添加的组件：',
         choices: registry.components.map((c) => ({
           title: c.name,
           value: c.name,
@@ -54,25 +54,25 @@ export const addCommand = new Command()
       })
 
       if (!selectedComponents || selectedComponents.length === 0) {
-        logger.info('No components selected.')
+        logger.info('未选择任何组件。')
         return
       }
 
       componentsToAdd = selectedComponents
     }
 
-    // Validate components exist
+    // 验证组件是否存在
     const invalidComponents = componentsToAdd.filter(
       (name) => !registry.components.find((c) => c.name === name)
     )
 
     if (invalidComponents.length > 0) {
-      logger.error(`Invalid components: ${invalidComponents.join(', ')}`)
-      logger.info(`Available components: ${registry.components.map((c) => c.name).join(', ')}`)
+      logger.error(`无效的组件：${invalidComponents.join(', ')}`)
+      logger.info(`可用的组件：${registry.components.map((c) => c.name).join(', ')}`)
       process.exit(1)
     }
 
-    // Collect all files and dependencies
+    // 收集所有文件和依赖
     const collector = createDependencyCollector(config)
 
     for (const componentName of componentsToAdd) {
@@ -84,75 +84,75 @@ export const addCommand = new Command()
 
     const { allDependencies, allFiles } = collector.getResult()
 
-    // Confirm installation
+    // 确认安装
     if (!options.yes) {
       logger.break()
-      logger.info('The following will be installed:')
-      logger.info(`  Components: ${componentsToAdd.join(', ')}`)
+      logger.info('即将安装以下内容：')
+      logger.info(`  组件：${componentsToAdd.join(', ')}`)
       if (allDependencies.size > 0) {
-        logger.info(`  Dependencies: ${Array.from(allDependencies).join(', ')}`)
+        logger.info(`  依赖：${Array.from(allDependencies).join(', ')}`)
       }
       logger.break()
 
       const { confirm } = await prompts({
         type: 'confirm',
         name: 'confirm',
-        message: 'Proceed with installation?',
+        message: '是否继续安装？',
         initial: true,
       })
 
       if (!confirm) {
-        logger.info('Installation cancelled.')
+        logger.info('安装已取消。')
         return
       }
     }
 
-    const spinner = ora('Adding components...').start()
+    const spinner = ora('正在添加组件...').start()
 
-    // Install dependencies
+    // 安装依赖
     if (allDependencies.size > 0) {
-      spinner.start('Installing dependencies...')
+      spinner.start('正在安装依赖...')
       try {
         await installDependencies(Array.from(allDependencies))
-        spinner.succeed('Dependencies installed.')
+        spinner.succeed('依赖安装完成。')
       } catch (error) {
-        spinner.fail('Failed to install dependencies.')
+        spinner.fail('依赖安装失败。')
         logger.error(error)
         process.exit(1)
       }
     }
 
-    // Download and write files
-    spinner.start('Adding components...')
+    // 下载并写入文件
+    spinner.start('正在添加组件...')
     try {
       for (const { remotePath, localPath } of allFiles) {
-        // Check if file exists
+        // 检查文件是否存在
         if (fs.existsSync(localPath) && !options.overwrite) {
-          logger.warn(`File exists, skipping: ${localPath}`)
+          logger.warn(`文件已存在，跳过：${localPath}`)
           continue
         }
 
-        // Fetch file content
+        // 获取文件内容
         const content = await fetchFile(remotePath)
 
-        // Transform imports
+        // 转换导入路径
         const transformedContent = transformImports(content, config.aliases)
 
-        // Ensure directory exists
+        // 确保目录存在
         await fs.ensureDir(path.dirname(localPath))
 
-        // Write file
+        // 写入文件
         await fs.writeFile(localPath, transformedContent, 'utf-8')
       }
-      spinner.succeed('Components added successfully!')
+      spinner.succeed('组件添加成功！')
 
-      // Track installed components
+      // 追踪已安装的组件
       await trackInstalledComponents(componentsToAdd)
 
       logger.break()
-      logger.success('Done! You can now use the components in your project.')
+      logger.success('完成！现在可以在项目中使用这些组件了。')
     } catch (error) {
-      spinner.fail('Failed to add components.')
+      spinner.fail('组件添加失败。')
       logger.error(error)
       process.exit(1)
     }
@@ -172,17 +172,17 @@ function createDependencyCollector(config: Config) {
     if (processedSet.has(item.name)) return
     processedSet.add(item.name)
 
-    // Add npm dependencies
+    // 添加 npm 依赖
     item.dependencies.forEach((dep) => allDependencies.add(dep))
 
-    // Add files
+    // 添加文件
     for (const file of item.files) {
       if (file.includes('.stories.')) continue
       const localPath = await transformPath(file, config.aliases)
       allFiles.push({ remotePath: file, localPath })
     }
 
-    // Process componentDependencies
+    // 处理组件依赖
     for (const dep of item.componentDependencies) {
       const component = await getComponent(dep)
       if (component) {
@@ -190,7 +190,7 @@ function createDependencyCollector(config: Config) {
       }
     }
 
-    // Process utilsDependencies
+    // 处理工具依赖
     for (const dep of item.utilsDependencies) {
       const util = await getUtil(dep)
       if (util) {

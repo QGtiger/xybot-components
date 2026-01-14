@@ -14,45 +14,44 @@ import type { Config } from '../utils/get-config'
 
 export const initCommand = new Command()
   .name('init')
-  .description('Initialize your project with xybot-ui configuration')
-  .option('-y, --yes', 'Skip confirmation prompt', false)
-  .action(async (options) => {
+  .description('初始化项目配置')
+  .action(async () => {
     try {
-      // Check if config already exists
+      // 检查配置文件是否已存在
       const existingConfig = await getConfig()
-      if (existingConfig && !options.yes) {
+      if (existingConfig) {
         const { overwrite } = await prompts({
           type: 'confirm',
           name: 'overwrite',
-          message: `${CONFIG_FILE_NAME} already exists. Overwrite?`,
+          message: `${CONFIG_FILE_NAME} 已存在，是否覆盖？`,
           initial: false,
         })
 
         if (!overwrite) {
-          logger.info('Initialization cancelled.')
+          logger.info('已取消初始化。')
           return
         }
       }
 
-      // Prompt for configuration
+      // 配置选项
       const responses = await prompts(
         [
           {
             type: 'text',
             name: 'componentsAlias',
-            message: 'Configure the import alias for components:',
+            message: '请配置组件的导入别名:',
             initial: DEFAULT_CONFIG.aliases.components,
           },
           {
             type: 'text',
             name: 'utilsAlias',
-            message: 'Configure the import alias for utils:',
+            message: '请配置工具函数的导入别名:',
             initial: DEFAULT_CONFIG.aliases.utils,
           },
         ],
         {
           onCancel: () => {
-            logger.error('Initialization cancelled.')
+            logger.error('已取消初始化。')
             process.exit(1)
           },
         }
@@ -65,26 +64,26 @@ export const initCommand = new Command()
         },
       }
 
-      const spinner = ora('Initializing project...').start()
+      const spinner = ora('正在初始化项目...').start()
 
       try {
-        // Write config file to project root
+        // 写入配置文件
         await writeConfig(config)
-        spinner.succeed('Configuration file created.')
+        spinner.succeed('配置文件创建成功。')
 
-        // Create directories
+        // 创建目录
         const { componentsDir, utilsDir } = await getDirectories(config)
 
         await fs.ensureDir(componentsDir)
         await fs.ensureDir(utilsDir)
 
         logger.break()
-        logger.success('Project initialized successfully!')
+        logger.success('项目初始化成功！')
         logger.break()
-        logger.info('You can now add components using:')
+        logger.info('现在可以使用以下命令添加组件:')
         logger.info('  npx @xybot/components add button')
       } catch (error) {
-        spinner.fail('Failed to initialize project.')
+        spinner.fail('项目初始化失败。')
         throw error
       }
     } catch (error) {
